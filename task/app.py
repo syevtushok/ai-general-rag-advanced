@@ -29,18 +29,13 @@ USER_PROMPT = """##RAG CONTEXT:
 ##USER QUESTION: 
 {query}"""
 
-
 embeddings_client = EmbeddingsClient(
     model_name='text-embedding-3-small',
-    api_key=OPENAI_API_KEY
-    #TODO:
-    # model_name='text-embedding-3-small'
-    # api_key=OPENAI_API_KEY
+    api_key=OPENAI_API_KEY,
 )
 completion_client = ChatCompletionClient(
-    #TODO:
-    # model_name='gpt-4o'
-    # api_key=OPENAI_API_KEY
+    model_name='gpt-4o',
+    api_key=OPENAI_API_KEY,
 )
 
 text_processor = TextProcessor(
@@ -57,17 +52,17 @@ text_processor = TextProcessor(
 
 def main():
     print("🎯 Microwave RAG Assistant")
-    print("="*100)
+    print("=" * 100)
 
     load_context = input("\nLoad context to VectorDB (y/n)? > ").strip()
     if load_context.lower().strip() in ['y', 'yes']:
-        # TODO:
-        #  With `text_processor` process text file:
-        #  - file_name: 'embeddings/microwave_manual.txt'
-        #  - chunk_size: 150 (or you can experiment, usually we set it as 300)
-        #  - overlap: 40 (chars overlap from previous chunk)
-
-        print("="*100)
+        text_processor.process_text_file(
+            file_name='embeddings/microwave_manual.txt',
+            chunk_size=150,
+            overlap=40,
+            dimensions=384,
+        )
+    print("=" * 100)
 
     conversation = Conversation()
     conversation.add_message(
@@ -83,43 +78,34 @@ def main():
 
         # Step 1: Retrieval
         print(f"{'=' * 100}\n🔍 STEP 1: RETRIEVAL\n{'-' * 100}")
-        # TODO:
-        #  Get `context` by `user_request` via `text_processor.search()`:
-        #  - search_mode: SearchMode.COSINE_DISTANCE or SearchMode.EUCLIDIAN_DISTANCE (experiment with different)
-        #  - user_request: user_request
-        #  - top_k: 5 (limit of searched results in VectorDB), experiment with different numbers
-        #  - score_threshold: 0.5 (experiment with different numbers, 0.1 -> 0.99)
-        #  - dimensions=384
-        context = None
-
+        context = text_processor.search(
+            search_mode=SearchMode.COSINE_DISTANCE,
+            user_request=user_request,
+            top_k=5,
+            score_threshold=0.5,
+            dimensions=384
+        )
 
         # Step 2: Augmentation
         print(f"\n{'=' * 100}\n🔗 STEP 2: AUGMENTATION\n{'-' * 100}")
-        # TODO:
-        #  1. Make Augmentation:
-        #       - format USER_PROMPT:
-        #           - context="\n\n".join(context)
-        #           - query=user_request
-        #       - assign to `augmented_prompt`
-        #  2. Add User message with Augmented content to `conversation`
-        augmented_prompt = None
+        augmented_prompt = USER_PROMPT.format(
+            context="\n\n".join(context),
+            query=user_request
+        )
 
         print(f"Prompt:\n{augmented_prompt}")
 
+        # Add the augmented prompt as a user message
+        user_message = Message(Role.USER, augmented_prompt)
+        conversation.add_message(user_message)
 
         # Step 3: Generation
         print(f"\n{'=' * 100}\n🤖 STEP 3: GENERATION\n{'-' * 100}")
-        # TODO:
-        #  1. Call `completion_client.get_completion()` with message history from conversation, and assign to `ai_message`
-        #  2. Add AI message to `conversation` history
+        ai_message = completion_client.get_completion(conversation.messages)
+        conversation.add_message(ai_message)
         print(f"✅ RESPONSE:\n{ai_message.content}")
         print("=" * 100)
 
-# TODO:
-#  PAY ATTENTION THAT YOU NEED TO RUN Postgres DB ON THE 5433 WITH PGVECTOR EXTENSION!
-#  RUN docker-compose.yml
-#  Optional: Try to change `dimensions` parameter and check what impact it will have on the `score` while searching.
-#            (You need to change it in the `init.sql` and on the chunk generations + retrieval step)
 
 # APPLICATION ENTRY POINT
 main()
